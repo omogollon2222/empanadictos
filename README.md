@@ -3,6 +3,8 @@
 App de caja, comandas de cocina, inventario, cierre de caja y análisis de ventas.
 Funciona en celular, tablet o computadora, directamente en el navegador.
 
+> 🛠️ En la carpeta [`mantenimiento/`](mantenimiento/) hay una segunda app independiente: **TecniControl**, para empresas de mantenimiento de aires acondicionados y lavadoras.
+
 ## Archivos
 
 | Archivo | Para qué sirve |

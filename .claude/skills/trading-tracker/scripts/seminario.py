@@ -6,6 +6,9 @@ Herramienta educativa. No crea ordenes en ningun broker.
 """
 import csv, json, os, sys, urllib.request
 from datetime import datetime, timezone, timedelta
+from zoneinfo import ZoneInfo
+
+NY = ZoneInfo("America/New_York")
 
 BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATOS = os.path.join(BASE, "datos")
@@ -29,14 +32,13 @@ def fetch(ticker, interval, rango, prepost):
     else:
         raise last
     res = d["chart"]["result"][0]
-    off = res["meta"].get("gmtoffset", -18000)
     q = res["indicators"]["quote"][0]
     out = []
     for i, ts in enumerate(res.get("timestamp", [])):
         vals = [q[k][i] for k in ("open", "high", "low", "close")]
         if None in vals:
             continue
-        local = datetime.fromtimestamp(ts, timezone.utc) + timedelta(seconds=off)
+        local = datetime.fromtimestamp(ts, timezone.utc).astimezone(NY)
         out.append([local.strftime("%Y-%m-%d %H:%M"), *vals, q["volume"][i] or 0])
     return out
 
@@ -58,5 +60,237 @@ def cmd_descargar():
     print("SPY_1d.csv", len(rows))
 
 
+# ------------------------------------------------------------------ datos
+def load_1h():
+    out = {}
+    with open(os.path.join(DATOS, "SPY_1h.csv")) as f:
+        for r in csv.DictReader(f):
+            d, t = r["DatetimeNY"].split(" ")
+            if t == "16:00":          # barra de cierre sin volumen
+                continue
+            out.setdefault(d, []).append({"t": t, "o": float(r["Open"]), "h": float(r["High"]),
+                                          "l": float(r["Low"]), "c": float(r["Close"])})
+    return out
+
+
+def load_1d():
+    with open(os.path.join(DATOS, "SPY_1d.csv")) as f:
+        return [{"d": r["Date"], "o": float(r["Open"]), "h": float(r["High"]), "l": float(r["Low"]),
+                 "c": float(r["Close"])} for r in csv.DictReader(f)]
+
+
+def sma(vals, n):
+    return sum(vals[-n:]) / n if len(vals) >= n else None
+
+
+def rsi(closes, n=14):
+    if len(closes) <= n:
+        return None
+    g = l = 0.0
+    for i in range(1, n + 1):
+        d = closes[i] - closes[i - 1]
+        g += max(d, 0); l += max(-d, 0)
+    g /= n; l /= n
+    for i in range(n + 1, len(closes)):
+        d = closes[i] - closes[i - 1]
+        g = (g * (n - 1) + max(d, 0)) / n; l = (l * (n - 1) + max(-d, 0)) / n
+    return 100.0 if l == 0 else 100 - 100 / (1 + g / l)
+
+
+GAP = 0.003      # 0,3 % para llamar gap al alza / a la baja
+CARA = 0.01      # a menos de 1 % del maximo de 20 dias = zona cara
+
+
+def contexto(daily, fecha, open_hoy):
+    """Contexto con el grafico diario hasta el cierre ANTERIOR a 'fecha'."""
+    prev = [x for x in daily if x["d"] < fecha]
+    if len(prev) < 41:
+        return None
+    cl = [x["c"] for x in prev]
+    c = cl[-1]
+    m = {k: sma(cl, k) for k in (20, 40, 100, 200)}
+    if c > m[20] > m[40]:
+        tend = "alcista"
+    elif c < m[20] < m[40]:
+        tend = "bajista"
+    else:
+        tend = "lateral"
+    techo20 = max(x["h"] for x in prev[-20:])
+    r = rsi(cl[-120:])
+    cara = c >= techo20 * (1 - CARA) or (r is not None and r > 70)
+    g = open_hoy / c - 1
+    gap = "al alza" if g > GAP else "a la baja" if g < -GAP else "normal"
+    return {"cierre_prev": c, "max_prev": prev[-1]["h"], "min_prev": prev[-1]["l"], "tendencia": tend,
+            "zona_cara": cara, "rsi": r, "techo20": techo20, "piso20": min(x["l"] for x in prev[-20:]),
+            "gap": gap, "gap_pct": g * 100, **{f"sma{k}": v for k, v in m.items()}}
+
+
+def es_roja(v): return v["c"] < v["o"]
+def es_verde(v): return v["c"] > v["o"]
+
+
+def pivots(bars, kind):
+    out = []
+    for i in range(1, len(bars) - 1):
+        if kind == "h" and bars[i]["h"] >= bars[i - 1]["h"] and bars[i]["h"] >= bars[i + 1]["h"]:
+            out.append((i, bars[i]["h"]))
+        if kind == "l" and bars[i]["l"] <= bars[i - 1]["l"] and bars[i]["l"] <= bars[i + 1]["l"]:
+            out.append((i, bars[i]["l"]))
+    return out
+
+
+def techo_canal(hist):
+    """Techo descendente de las ultimas ~3 sesiones (hist = velas 1h previas).
+    Devuelve (valor proyectado en la siguiente vela, toques, pisos_mas_altos) o None."""
+    w = hist[-21:]
+    ph = pivots(w, "h")
+    if len(ph) < 2:
+        return None
+    (i1, h1) = max(ph, key=lambda p: p[1])
+    later = [p for p in ph if p[0] >= i1 + 3 and p[1] < h1]
+    if not later:
+        return None
+    (i2, h2) = max(later, key=lambda p: p[1])
+    pend = (h2 - h1) / (i2 - i1)
+    linea = lambda i: h1 + pend * (i - i1)
+    toques = sum(1 for i, h in ph if abs(h - linea(i)) / linea(i) < 0.0015)
+    if any(w[i]["c"] > linea(i) * 1.001 for i in range(i1, len(w))):   # ya lo rompio antes
+        return None
+    pl = [p for p in pivots(w, "l") if p[0] >= i1]
+    pisos_altos = len(pl) >= 2 and pl[-1][1] > pl[-2][1]
+    return linea(len(w)), max(toques, 2), pisos_altos
+
+
+def evaluar_dia(daily, dias, fecha, piso_gap="vela1"):
+    """Señales de las estrategias 1, 2, 4 y 6 para 'fecha'. Solo usa velas cerradas."""
+    velas = dias[fecha]
+    if not velas or velas[0]["t"] != "09:30":
+        return None
+    ctx = contexto(daily, fecha, velas[0]["o"])
+    if not ctx:
+        return None
+    fechas = sorted(dias)
+    k = fechas.index(fecha)
+    hist = [v for f in fechas[max(0, k - 3):k] for v in dias[f]]
+    res = {}
+    v1 = velas[0]
+    # E1 Primera vela roja (PUT, vela 9:30-10:30)
+    cond = ctx["tendencia"] == "alcista" or ctx["zona_cara"]
+    if not cond:
+        res[1] = {"senal": False, "motivo": "no viene de tendencia alcista ni de zona cara"}
+    elif not es_roja(v1):
+        res[1] = {"senal": False, "motivo": "la vela de las 10 cerró verde"}
+    else:
+        res[1] = {"senal": True, "tipo": "PUT", "vela": 0, "motivo": "contexto alcista/caro y vela de las 10 roja"}
+    # E2 Ruptura del piso del gap (PUT, desde la vela 10:30-11:30)
+    if ctx["gap"] != "al alza":
+        res[2] = {"senal": False, "motivo": f"sin gap al alza (gap {ctx['gap']})"}
+    else:
+        piso = v1["l"] if piso_gap == "vela1" else ctx["cierre_prev"]
+        res[2] = {"senal": False, "motivo": f"ninguna vela roja cerró bajo el piso del gap ({piso:.2f})", "piso": piso}
+        for j in range(1, len(velas)):
+            v = velas[j]
+            if es_roja(v) and v["c"] < piso:
+                res[2] = {"senal": True, "tipo": "PUT", "vela": j, "piso": piso,
+                          "motivo": f"vela {v['t']} roja cerró bajo el piso del gap {piso:.2f}"}
+                break
+            if v["l"] < piso and v["c"] >= piso:
+                res[2]["motivo"] = f"solo la mecha cruzó el piso ({v['t']}); no cuenta"
+    # E4 Gap normal al alza (CALL, vela 10:30-11:30)
+    if len(velas) < 2:
+        res[4] = {"senal": False, "motivo": "la vela de las 11 aún no cierra"}
+    else:
+        v2 = velas[1]
+        techo_lat = max(ctx["max_prev"], v1["h"])
+        escalera = len(hist) >= 2 and all(es_verde(x) for x in (hist[-1], v1)) and v1["c"] > hist[-1]["c"] > hist[-2]["c"]
+        if ctx["gap"] == "a la baja":
+            res[4] = {"senal": False, "motivo": "gap a la baja"}
+        elif ctx["tendencia"] != "lateral":
+            res[4] = {"senal": False, "motivo": f"no es zona lateral (tendencia {ctx['tendencia']})"}
+        elif not (es_verde(v2) and v2["c"] > techo_lat):
+            res[4] = {"senal": False, "motivo": f"la vela de las 11 no cerró verde sobre el lateral ({techo_lat:.2f})"}
+        elif escalera:
+            res[4] = {"senal": False, "motivo": "última vela de una escalera: entrada tardía"}
+        else:
+            res[4] = {"senal": True, "tipo": "CALL", "vela": 1, "motivo": f"vela de las 11 verde cerró sobre el lateral {techo_lat:.2f}"}
+    # E6 Ruptura del techo del canal bajista (CALL, vela de las 11 o la de 15:30-16:00)
+    res[6] = {"senal": False, "motivo": "no hay canal bajista con 2 toques al techo"}
+    for j in (1, len(velas) - 1):
+        if j >= len(velas) or j < 1:
+            continue
+        tc = techo_canal(hist + velas[:j])
+        if not tc:
+            continue
+        linea, toques, altos = tc
+        if not altos:
+            res[6] = {"senal": False, "motivo": "el canal no hace pisos más altos"}
+            continue
+        v = velas[j]
+        if es_verde(v) and v["c"] > linea:
+            res[6] = {"senal": True, "tipo": "CALL", "vela": j, "techo": linea,
+                      "motivo": f"vela {v['t']} verde cerró sobre el techo del canal ({linea:.2f}, {toques} toques)"}
+            break
+        res[6] = {"senal": False, "motivo": f"canal bajista con techo en {linea:.2f}; ninguna vela verde lo rompió"}
+    return {"fecha": fecha, "ctx": ctx, "res": res}
+
+
+def resultado(velas, j, tipo):
+    """Cuánto se movió SPY a favor desde el cierre de la vela de entrada hasta el cierre del día."""
+    e = velas[j]["c"]
+    resto = velas[j + 1:]
+    fin = velas[-1]["c"]
+    s = 1 if tipo == "CALL" else -1
+    mov = s * (fin / e - 1) * 100
+    if resto:
+        mfe = max(s * ((x["h"] if s > 0 else x["l"]) / e - 1) * 100 for x in resto)
+        mae = min(s * ((x["l"] if s > 0 else x["h"]) / e - 1) * 100 for x in resto)
+    else:
+        mfe = mae = 0.0
+    return {"entrada": e, "cierre": fin, "mov": mov, "mfe": mfe, "mae": mae, "acierto": mov > 0}
+
+
+NOMBRES = {1: "Primera vela roja", 2: "Ruptura del piso del gap", 4: "Gap normal al alza",
+           6: "Ruptura del techo del canal bajista"}
+TIPOS = {1: "PUT", 2: "PUT", 4: "CALL", 6: "CALL"}
+
+
+def cmd_backtest(piso_gap="vela1", quiet=False):
+    daily, dias = load_1d(), load_1h()
+    fechas = [f for f in sorted(dias) if len(dias[f]) >= 7]   # dias completos
+    ops = {k: [] for k in NOMBRES}
+    base = {k: [] for k in NOMBRES}
+    for f in fechas:
+        ev = evaluar_dia(daily, dias, f, piso_gap)
+        if not ev:
+            continue
+        for k, r in ev["res"].items():
+            j_base = 0 if k == 1 else 1
+            if j_base < len(dias[f]) - 1:
+                base[k].append(resultado(dias[f], j_base, TIPOS[k])["acierto"])
+            if r["senal"] and r["vela"] < len(dias[f]) - 1:
+                o = resultado(dias[f], r["vela"], r["tipo"])
+                o.update(fecha=f, hora=dias[f][r["vela"]]["t"])
+                ops[k].append(o)
+    stats = []
+    for k in NOMBRES:
+        o = ops[k]
+        n = len(o)
+        st = {"estrategia": k, "nombre": NOMBRES[k], "tipo": TIPOS[k], "dias": len(fechas), "senales": n,
+              "aciertos_pct": round(sum(x["acierto"] for x in o) / n * 100, 1) if n else None,
+              "mov_prom_pct": round(sum(x["mov"] for x in o) / n, 3) if n else None,
+              "mfe_prom_pct": round(sum(x["mfe"] for x in o) / n, 3) if n else None,
+              "mae_prom_pct": round(sum(x["mae"] for x in o) / n, 3) if n else None,
+              "base_aciertos_pct": round(sum(base[k]) / len(base[k]) * 100, 1) if base[k] else None,
+              "desde": fechas[0], "hasta": fechas[-1]}
+        stats.append(st)
+        if not quiet:
+            print(f"E{k} {NOMBRES[k]:<38} {TIPOS[k]:4} señales {n:3}  aciertos {st['aciertos_pct']}%  "
+                  f"mov {st['mov_prom_pct']}%  MFE {st['mfe_prom_pct']}%  MAE {st['mae_prom_pct']}%  | base {st['base_aciertos_pct']}%")
+    return stats, ops
+
+
 if __name__ == "__main__":
-    {"descargar": cmd_descargar}[sys.argv[1]]()
+    if sys.argv[1] == "descargar":
+        cmd_descargar()
+    elif sys.argv[1] == "backtest":
+        cmd_backtest(sys.argv[2] if len(sys.argv) > 2 else "vela1")

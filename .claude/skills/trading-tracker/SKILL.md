@@ -93,3 +93,15 @@ Reglas públicas de Alejandro Cardona (seminario Creando Riqueza), adaptadas a d
 - PUT (no entrar o vender): ruptura del piso, rechazo en techo fuerte, precio bajo el promedio de 40.
 - Para entrar exige además R:R ≥ `rr_minimo` y backtest de 2 años con promedio positivo.
 - Aclara siempre que es una adaptación (Cardona opera opciones en gráficos por hora) y que sus rentabilidades publicitadas no están verificadas.
+
+## SPY – Seminario Creando Riqueza (`scripts/seminario.py`)
+Reglas en `docs/ESTRATEGIAS.md` (raíz del repo). Automatizadas: estrategias 1, 2, 4 y 6, con velas de 1 hora de SPY (hora de Nueva York) y **solo velas cerradas**.
+- `python3 scripts/seminario.py descargar` (lo corre el workflow de GitHub Actions): `datos/SPY_1h.csv`, `SPY_1h_ext.csv` y `SPY_1d.csv`.
+- `python3 scripts/seminario.py backtest`: prueba de 2 años (aciertos de dirección hasta el cierre del día, frente a entrar al azar).
+- `python3 scripts/seminario.py tablero`: genera `data/tablero/seminario_{hoy,contexto,bt,velas,historial}.json`.
+Convenciones: "vela de las 10" = 9:30–10:30, "vela de las 11" = 10:30–11:30; piso del gap = cierre del día anterior; gap = ±0,3%; zona cara = a menos de 1% del máximo de 20 días o RSI > 70.
+
+Aviso de 10:35 y 11:35 (hora de Nueva York, lunes a viernes):
+1. Refrescar datos (push de `datos/solicitud.txt`, esperar el commit "Datos de mercado", `git pull`) y comprobar que `datos/SPY_1h.csv` tenga velas de HOY.
+2. `python3 scripts/seminario.py tablero`, subir los 5 `seminario_*.json` como assets del tablero y actualizar `datasets/seminario_*` (`source.url`, `updated`), borrando los assets anteriores.
+3. Mensaje corto: contexto (tendencia, gap, zona cara), estado de cada estrategia con su motivo, y recordatorio del checklist de "Cuándo NO entrar". Nunca crear órdenes en ningún bróker.

@@ -68,6 +68,10 @@ def load_1h():
             d, t = r["DatetimeNY"].split(" ")
             if t == "16:00":          # barra de cierre sin volumen
                 continue
+            ini = datetime.strptime(r["DatetimeNY"], "%Y-%m-%d %H:%M").replace(tzinfo=NY)
+            fin = min(ini + timedelta(hours=1), ini.replace(hour=16, minute=0))
+            if fin > datetime.now(NY):   # vela aun abierta: nunca se usa
+                continue
             out.setdefault(d, []).append({"t": t, "o": float(r["Open"]), "h": float(r["High"]),
                                           "l": float(r["Low"]), "c": float(r["Close"])})
     return out
@@ -161,7 +165,7 @@ def techo_canal(hist):
     return linea(len(w)), max(toques, 2), pisos_altos
 
 
-def evaluar_dia(daily, dias, fecha, piso_gap="vela1"):
+def evaluar_dia(daily, dias, fecha, piso_gap="cierre"):
     """Señales de las estrategias 1, 2, 4 y 6 para 'fecha'. Solo usa velas cerradas."""
     velas = dias[fecha]
     if not velas or velas[0]["t"] != "09:30":
@@ -254,7 +258,7 @@ NOMBRES = {1: "Primera vela roja", 2: "Ruptura del piso del gap", 4: "Gap normal
 TIPOS = {1: "PUT", 2: "PUT", 4: "CALL", 6: "CALL"}
 
 
-def cmd_backtest(piso_gap="vela1", quiet=False):
+def cmd_backtest(piso_gap="cierre", quiet=False):
     daily, dias = load_1d(), load_1h()
     fechas = [f for f in sorted(dias) if len(dias[f]) >= 7]   # dias completos
     ops = {k: [] for k in NOMBRES}
@@ -289,8 +293,59 @@ def cmd_backtest(piso_gap="vela1", quiet=False):
     return stats, ops
 
 
+VENTANA = {1: "10:30 (vela 9:30–10:30)", 2: "desde 11:30 (velas desde 10:30)", 4: "11:30 (vela 10:30–11:30)",
+           6: "11:30 o 16:00"}
+
+
+def cmd_tablero(out):
+    os.makedirs(out, exist_ok=True)
+    daily, dias = load_1d(), load_1h()
+    stats, ops = cmd_backtest(quiet=True)
+    fechas = sorted(dias)
+    hoy = fechas[-1]
+    ev = evaluar_dia(daily, dias, hoy)
+    ctx = ev["ctx"] if ev else {}
+    nv = len(dias[hoy])
+    hoy_rows = []
+    for k in NOMBRES:
+        r = (ev or {}).get("res", {}).get(k, {"senal": False, "motivo": "sin datos"})
+        necesita = 1 if k == 1 else 2
+        if nv < necesita:
+            estado, motivo = "ESPERANDO", "la vela de la ventana aún no cierra"
+        else:
+            estado, motivo = ("SEÑAL " + TIPOS[k]) if r["senal"] else "SIN SEÑAL", r["motivo"]
+        st = next(x for x in stats if x["estrategia"] == k)
+        hoy_rows.append({"estrategia": k, "nombre": NOMBRES[k], "tipo": TIPOS[k], "ventana": VENTANA[k],
+                         "estado": estado, "senal": bool(r.get("senal")) and nv >= necesita, "motivo": motivo,
+                         "hora": dias[hoy][r["vela"]]["t"] if r.get("senal") and nv >= necesita else None,
+                         "bt_senales": st["senales"], "bt_aciertos_pct": st["aciertos_pct"],
+                         "bt_base_pct": st["base_aciertos_pct"], "bt_mov_pct": st["mov_prom_pct"]})
+    contexto_rows = [{"fecha": hoy, "velas_cerradas": nv, "tendencia": ctx.get("tendencia"),
+                      "zona_cara": ctx.get("zona_cara"), "gap": ctx.get("gap"),
+                      "gap_pct": round(ctx.get("gap_pct", 0), 2), "cierre_prev": round(ctx.get("cierre_prev", 0), 2),
+                      "ultimo": round(dias[hoy][-1]["c"], 2) if nv else None,
+                      **{f"sma{k}": round(ctx[f"sma{k}"], 2) if ctx.get(f"sma{k}") else None for k in (20, 40, 100, 200)},
+                      "techo20": round(ctx.get("techo20", 0), 2), "piso20": round(ctx.get("piso20", 0), 2),
+                      "rsi": round(ctx["rsi"], 1) if ctx.get("rsi") else None}]
+    velas = [{"sesion": f, "hora": v["t"], "o": round(v["o"], 2), "h": round(v["h"], 2), "l": round(v["l"], 2),
+              "c": round(v["c"], 2)} for f in fechas[-3:] for v in dias[f]]
+    hist = sorted(({"fecha": o["fecha"], "hora": o["hora"], "estrategia": k, "nombre": NOMBRES[k], "tipo": TIPOS[k],
+                    "entrada": round(o["entrada"], 2), "cierre": round(o["cierre"], 2), "mov_pct": round(o["mov"], 2),
+                    "acierto": "Sí" if o["acierto"] else "No"} for k in ops for o in ops[k]),
+                  key=lambda x: (x["fecha"], x["hora"]), reverse=True)[:25]
+    for i, h in enumerate(hist):
+        h["id"] = f"{h['fecha']}-E{h['estrategia']}"
+    for name, data in (("seminario_hoy", hoy_rows), ("seminario_contexto", contexto_rows),
+                       ("seminario_bt", stats), ("seminario_velas", velas), ("seminario_historial", hist)):
+        with open(os.path.join(out, f"{name}.json"), "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False)
+        print(f"{name}.json: {len(data)} filas")
+
+
 if __name__ == "__main__":
     if sys.argv[1] == "descargar":
         cmd_descargar()
     elif sys.argv[1] == "backtest":
-        cmd_backtest(sys.argv[2] if len(sys.argv) > 2 else "vela1")
+        cmd_backtest(sys.argv[2] if len(sys.argv) > 2 else "cierre")
+    elif sys.argv[1] == "tablero":
+        cmd_tablero(sys.argv[2] if len(sys.argv) > 2 else os.path.join(BASE, "data", "tablero"))

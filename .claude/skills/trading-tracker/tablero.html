@@ -72,6 +72,21 @@
   .tt-how h3 { margin: 0; font-size: var(--cds-font-size-body); font-weight: var(--cds-font-weight-medium); }
   .tt-how ul { margin: 0; padding-left: 1.2rem; display: flex; flex-direction: column; gap: 0.3rem; font-size: var(--cds-font-size-body); max-width: 75ch; }
   .tt-how a { color: inherit; }
+
+  .sem-head { display: flex; flex-direction: column; gap: var(--cds-gap-xs); }
+  .sem-ctx { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); gap: var(--cds-gap-sm); min-height: 4.5rem; }
+  .sem-ctx .c { background: var(--color-panel); border: 1px solid var(--color-border-line); border-radius: var(--cds-radius); padding: var(--cds-pad-sm) var(--cds-pad-md); display: flex; flex-direction: column; gap: 0.15rem; min-width: 0; }
+  .sem-ctx .k { font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); }
+  .sem-ctx .v { font-size: var(--cds-font-size-heading); font-weight: var(--cds-font-weight-medium); }
+  .sem-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: var(--cds-gap-md); min-height: 9rem; }
+  .sem-card { background: var(--color-panel); border: 1px solid var(--color-border-line); border-radius: var(--cds-radius); padding: var(--cds-pad-md); display: flex; flex-direction: column; gap: var(--cds-gap-xs); min-width: 0; }
+  .sem-card.on { border-color: var(--color-ok); box-shadow: inset 0 0 0 1px var(--color-ok); }
+  .sem-card .t { font-weight: var(--cds-font-weight-medium); }
+  .sem-card .m { font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); }
+  .sem-chart { position: relative; min-height: 220px; }
+  .sem-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); gap: var(--cds-gap-md); }
+  .sem-list { margin: 0; padding-left: 1.1rem; display: flex; flex-direction: column; gap: 0.3rem; font-size: var(--cds-font-size-body); }
+  .sem-list label { display: inline-flex; gap: 0.5rem; align-items: baseline; cursor: pointer; }
   [data-dash-source-state=empty] { color: transparent; }
   [data-dash-source-state=refreshing] { opacity: .5; transition: opacity var(--cds-dur-slow); }
 </style>
@@ -94,6 +109,69 @@
     <h2>¿Entrar o no entrar?</h2>
     <p class="tt-note">Cada tarjeta muestra los últimos 120 días de precio con el promedio de 40 días (línea punteada) y el piso y techo del canal de Cardona (líneas finas). Debajo, la decisión de cada método y lo que pasaría con tu dinero si entras hoy al precio de cierre.</p>
     <div class="tt-cards" data-draw="cards" data-source="senales precios">—</div>
+  </section>
+
+  <section class="tt-sec" id="seminario">
+    <div class="sem-head">
+      <h2>SPY – Seminario Creando Riqueza</h2>
+      <p class="tt-note">Estrategias 1, 2, 4 y 6 evaluadas con velas reales de 1 hora de SPY, siempre con la vela ya cerrada. Sesión: <b data-draw="num" data-source="seminario_contexto" data-field="fecha" data-row="0" data-fmt="text">—</b>. La "vela de las 10" es la de 9:30–10:30 y la "de las 11" la de 10:30–11:30 (hora de Nueva York). Material educativo: no se crean órdenes en ningún bróker.</p>
+    </div>
+    <div class="sem-ctx" data-draw="sem-ctx" data-source="seminario_contexto">—</div>
+    <div class="sem-cards" data-draw="sem-hoy" data-source="seminario_hoy">—</div>
+    <div class="tblwrap">
+      <h2>Velas de 1 hora de las últimas 3 sesiones</h2>
+      <p class="tt-note">Verde sube, roja baja. La línea punteada es el cierre del día anterior a la última sesión, la referencia para medir el gap.</p>
+      <div class="sem-chart" data-draw="sem-velas" data-source="seminario_velas seminario_contexto"></div>
+    </div>
+    <div class="sem-two">
+      <div class="tt-how">
+        <h3>Rutina previa (antes de las 9:30)</h3>
+        <ol class="sem-list">
+          <li><label><input type="checkbox" id="sem-r1"> Diario: marcar techo, piso, tendencias y canales.</label></li>
+          <li><label><input type="checkbox" id="sem-r2"> Posición frente a las medias 20, 40, 100 y 200.</label></li>
+          <li><label><input type="checkbox" id="sem-r3"> Tendencia alcista, bajista o lateral. ¿Zona cara?</label></li>
+          <li><label><input type="checkbox" id="sem-r4"> En 1 hora: canal y líneas del día anterior.</label></li>
+          <li><label><input type="checkbox" id="sem-r5"> En la apertura: gap al alza, a la baja o normal.</label></li>
+        </ol>
+      </div>
+      <div class="tt-how">
+        <h3>Cuándo NO entrar</h3>
+        <ul class="sem-list">
+          <li>La vela de 1 hora sigue abierta.</li>
+          <li>Fuera de la ventana de la estrategia, o después de las 4 PM.</li>
+          <li>Estrategia 2: solo la mecha cruza el piso.</li>
+          <li>Con tendencia bajista, la vela verde solo toca la línea.</li>
+          <li>Es la última vela de una escalera que ya subió.</li>
+          <li>Sin contexto del gráfico diario, o con duda.</li>
+          <li>La señal viene de un grupo de señales.</li>
+        </ul>
+      </div>
+    </div>
+    <div class="tblwrap">
+      <h2>Prueba con 2 años de velas reales</h2>
+      <p class="tt-note">"Acierto" = SPY se movió a favor desde el cierre de la vela de entrada hasta el cierre del día. "Al azar" = entrar todos los días a la misma hora y en la misma dirección. Mide la dirección del precio, no la ganancia de la opción (faltan vencimiento, strike y reglas de salida).</p>
+      <table data-source="seminario_bt" data-row-key="estrategia">
+        <thead><tr>
+          <th data-field="estrategia" class="num">#</th><th data-field="nombre">Estrategia</th><th data-field="tipo">Tipo</th>
+          <th data-field="senales" class="num">Señales</th><th data-field="aciertos_pct" class="num">Aciertos</th>
+          <th data-field="base_aciertos_pct" class="num">Al azar</th><th data-field="mov_prom_pct" class="num">Mov. prom.</th>
+          <th data-field="mfe_prom_pct" class="num">Mejor a favor</th><th data-field="mae_prom_pct" class="num">Peor en contra</th>
+        </tr></thead>
+        <tbody data-draw="sem-bt" data-source="seminario_bt"></tbody>
+      </table>
+    </div>
+    <div class="tblwrap">
+      <h2>Últimas señales en la historia</h2>
+      <table data-source="seminario_historial" data-row-key="id">
+        <thead><tr>
+          <th data-field="fecha">Fecha</th><th data-field="hora">Vela</th><th data-field="nombre">Estrategia</th><th data-field="tipo">Tipo</th>
+          <th data-field="entrada" class="num">Entrada</th><th data-field="cierre" class="num">Cierre del día</th>
+          <th data-field="mov_pct" class="num">Mov. a favor</th><th data-field="acierto">Acierto</th>
+        </tr></thead>
+        <tbody data-draw="sem-hist" data-source="seminario_historial"></tbody>
+      </table>
+    </div>
+    <p class="tt-note">Interpretaciones propias, por confirmar con el material del seminario: piso del gap = cierre del día anterior; tendencia diaria según precio frente a las medias de 20 y 40; zona cara = a menos de 1% del máximo de 20 días o RSI sobre 70; gap = apertura más de 0,3% sobre o bajo el cierre anterior; techo del canal = línea por los dos máximos más altos de las últimas 3 sesiones.</p>
   </section>
 
   <section class="tt-sec" id="como">
@@ -386,4 +464,63 @@
   dash.draw('ops-rows', (el) => fillRows(el, 'operaciones', [
     ['cartera'], ['n', String, 'num'], ['fecha'], ['tipo'], ['ticker'], ['acciones', String, 'num'], ['precio', (v) => U.format(v), 'num'], ['pnl', fm.usds, 'num'], ['motivo']
   ]));
+</script>
+
+<script>
+  const SF = window.ttFmt;
+  const pc = (v) => v == null ? '—' : SF.sign(v, SF.num2.format(Math.abs(v)) + '%');
+  dash.draw('sem-ctx', (el) => {
+    const d = dash.data('seminario_contexto');
+    el.replaceChildren();
+    if (d.status !== 'ok' || !d.data.length) { el.textContent = '—'; return; }
+    const c = d.data[0];
+    const add = (k, v, cls) => { const b = d3.select(el).append('div').attr('class', 'c'); b.append('span').attr('class', 'k').text(k); b.append('span').attr('class', 'v ' + (cls || '')).text(v); };
+    add('Tendencia diaria', c.tendencia, c.tendencia === 'alcista' ? 'pos' : c.tendencia === 'bajista' ? 'neg' : '');
+    add('Gap de apertura', c.gap + ' (' + pc(c.gap_pct) + ')', c.gap === 'al alza' ? 'pos' : c.gap === 'a la baja' ? 'neg' : '');
+    add('¿Zona cara?', c.zona_cara ? 'Sí' : 'No', c.zona_cara ? 'neg' : '');
+    add('Último precio', SF.usd.format(c.ultimo));
+    [20, 40, 100, 200].forEach((k) => { const m = c['sma' + k]; add('Media ' + k, m == null ? '—' : (c.ultimo > m ? 'encima ' : 'debajo ') + SF.usd.format(m), m == null ? '' : c.ultimo > m ? 'pos' : 'neg'); });
+  });
+  dash.draw('sem-hoy', (el) => {
+    const d = dash.data('seminario_hoy');
+    el.replaceChildren();
+    if (d.status !== 'ok') { el.textContent = '—'; return; }
+    d.data.forEach((r) => {
+      const c = d3.select(el).append('article').attr('class', 'sem-card' + (r.senal ? ' on' : ''));
+      const top = c.append('div').attr('class', 'tk-top');
+      top.append('span').attr('class', 't').text(r.estrategia + '. ' + r.nombre);
+      top.append('span').attr('class', 'chip ' + (r.senal ? 'go' : 'no')).text(r.estado);
+      c.append('span').attr('class', 'm').text(r.tipo + ' · ventana ' + r.ventana + (r.hora ? ' · vela ' + r.hora : ''));
+      c.append('span').text(r.motivo);
+      c.append('span').attr('class', 'm').text('En 2 años: ' + r.bt_senales + ' señales, ' + (r.bt_aciertos_pct == null ? '—' : SF.num2.format(r.bt_aciertos_pct) + '%') + ' aciertos (al azar ' + SF.num2.format(r.bt_base_pct) + '%)');
+    });
+  });
+  dash.draw('sem-velas', (el) => {
+    const d = dash.data('seminario_velas'), cx = dash.data('seminario_contexto');
+    el.replaceChildren();
+    if (d.status !== 'ok' || !d.data.length) return;
+    const rows = d.data, w = Math.max(300, el.clientWidth || 600), h = 220, m = { t: 8, r: 56, b: 24, l: 8 };
+    const ref = cx.status === 'ok' && cx.data.length ? cx.data[0].cierre_prev : null;
+    const lo = d3.min(rows, (r) => r.l), hi = d3.max(rows, (r) => r.h);
+    const y = d3.scaleLinear([Math.min(lo, ref ?? lo), Math.max(hi, ref ?? hi)], [h - m.b, m.t]).nice();
+    const x = d3.scaleBand(rows.map((r, i) => i), [m.l, w - m.r]).padding(0.3);
+    const svg = d3.select(el).append('svg').attr('width', '100%').attr('height', h).attr('viewBox', `0 0 ${w} ${h}`);
+    y.ticks(4).forEach((t) => { svg.append('line').attr('x1', m.l).attr('x2', w - m.r).attr('y1', y(t)).attr('y2', y(t)).attr('stroke', 'var(--cds-chart-grid)'); svg.append('text').attr('x', w - m.r + 6).attr('y', y(t) + 4).attr('fill', 'var(--color-fg-muted)').attr('font-size', 11).text(SF.num2.format(t)); });
+    if (ref != null) svg.append('line').attr('x1', m.l).attr('x2', w - m.r).attr('y1', y(ref)).attr('y2', y(ref)).attr('stroke', 'var(--cds-chart-reference)').attr('stroke-dasharray', '4 3');
+    let prev = null;
+    rows.forEach((r, i) => {
+      const cx0 = x(i) + x.bandwidth() / 2, up = r.c >= r.o, col = up ? 'var(--color-ok)' : 'var(--color-bad)';
+      if (prev !== r.sesion) { svg.append('text').attr('x', x(i)).attr('y', h - 6).attr('fill', 'var(--color-fg-muted)').attr('font-size', 11).text(r.sesion.slice(5)); if (prev) svg.append('line').attr('x1', x(i) - 3).attr('x2', x(i) - 3).attr('y1', m.t).attr('y2', h - m.b).attr('stroke', 'var(--cds-chart-grid)'); prev = r.sesion; }
+      svg.append('line').attr('x1', cx0).attr('x2', cx0).attr('y1', y(r.h)).attr('y2', y(r.l)).attr('stroke', col).attr('stroke-width', 1.5);
+      svg.append('rect').attr('x', x(i)).attr('width', x.bandwidth()).attr('y', y(Math.max(r.o, r.c))).attr('height', Math.max(1, Math.abs(y(r.o) - y(r.c)))).attr('fill', col).attr('rx', 2)
+        .append('title').text(r.sesion + ' ' + r.hora + ' · A ' + r.o + ' · Máx ' + r.h + ' · Mín ' + r.l + ' · C ' + r.c);
+    });
+  });
+  const semRows = (el, id, cols) => {
+    const d = dash.data(id); el.replaceChildren(); if (d.status !== 'ok') return;
+    d.data.forEach((r) => { const tr = el.insertRow(); cols.forEach(([k, f, cls]) => { const td = tr.insertCell(); if (cls) td.className = cls; const v = r[k]; td.textContent = v == null ? '—' : f ? f(v) : String(v); }); });
+  };
+  const p2 = (v) => SF.num2.format(v) + '%';
+  dash.draw('sem-bt', (el) => semRows(el, 'seminario_bt', [['estrategia', String, 'num'], ['nombre'], ['tipo'], ['senales', String, 'num'], ['aciertos_pct', p2, 'num'], ['base_aciertos_pct', p2, 'num'], ['mov_prom_pct', pc, 'num'], ['mfe_prom_pct', pc, 'num'], ['mae_prom_pct', pc, 'num']]));
+  dash.draw('sem-hist', (el) => semRows(el, 'seminario_historial', [['fecha'], ['hora'], ['nombre'], ['tipo'], ['entrada', (v) => SF.usd.format(v), 'num'], ['cierre', (v) => SF.usd.format(v), 'num'], ['mov_pct', pc, 'num'], ['acierto']]));
 </script>

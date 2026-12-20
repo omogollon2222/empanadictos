@@ -1,5 +1,28 @@
 <meta name="dash-one-writer">
 <style>
+  #dash-root { --dash-gutter: 0; }
+  .tt {
+    color-scheme: light;
+    background: #ffffff;
+    color: #1a1a19;
+    padding-block: clamp(16px, 3vw, 32px);
+    padding-inline: clamp(16px, 4vw, 48px);
+    --color-bg: #ffffff;
+    --color-panel: #ffffff;
+    --color-fg: #1a1a19;
+    --color-fg-muted: #5f5e5a;
+    --color-border-line: #e1e0d9;
+    --color-ok: #1a7f37;
+    --color-warn: #9a6700;
+    --color-bad: #c4352d;
+    --cds-text-secondary: #5f5e5a;
+    --cds-border: #e1e0d9;
+    --cds-surface-popover: #ffffff;
+    --cds-chart-grid: #ebeae4;
+    --cds-chart-axis: #c3c2b7;
+    --cds-chart-reference: #8a8984;
+    --cds-chart-muted: #c3c2b7;
+  }
   .tt { display: flex; flex-direction: column; gap: var(--cds-gap-xl); font-family: var(--font-anthropic-sans); font-variant-numeric: tabular-nums; }
   .tt-head { display: flex; flex-direction: column; gap: var(--cds-gap-xs); }
   .tt-head h1 { margin: 0; font-family: var(--font-anthropic-serif); font-weight: 400; font-size: var(--cds-font-size-title); text-wrap: balance; }

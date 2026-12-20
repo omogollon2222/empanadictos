@@ -37,6 +37,7 @@ jobs:
           python3 .claude/skills/trading-tracker/scripts/trading.py descargar
           EXTRA=.claude/skills/trading-tracker/datos/extra_tickers.txt
           if [ -f "$EXTRA" ]; then python3 .claude/skills/trading-tracker/scripts/trading.py descargar --tickers $(cat "$EXTRA"); fi
+          python3 .claude/skills/trading-tracker/scripts/seminario.py descargar || echo "sin velas 1h"
       - name: Guardar en el repositorio
         run: |
           git config user.name "github-actions[bot]"

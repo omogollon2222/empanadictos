@@ -50,6 +50,12 @@ def cmd_descargar():
             w.writerow(["DatetimeNY", "Open", "High", "Low", "Close", "Volume"])
             w.writerows(rows)
         print(name, len(rows), rows[0][0] if rows else "-", "->", rows[-1][0] if rows else "-")
+    rows = fetch("SPY", "1d", "5y", False)
+    with open(os.path.join(DATOS, "SPY_1d.csv"), "w", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["Date", "Open", "High", "Low", "Close", "Volume"])
+        w.writerows([[r[0][:10], *r[1:]] for r in rows])
+    print("SPY_1d.csv", len(rows))
 
 
 if __name__ == "__main__":

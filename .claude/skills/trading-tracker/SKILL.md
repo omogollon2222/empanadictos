@@ -103,5 +103,5 @@ Convenciones: "vela de las 10" = 9:30–10:30, "vela de las 11" = 10:30–11:30;
 
 Aviso de 10:35 y 11:35 (hora de Nueva York, lunes a viernes):
 1. Refrescar datos (push de `datos/solicitud.txt`, esperar el commit "Datos de mercado", `git pull`) y comprobar que `datos/SPY_1h.csv` tenga velas de HOY.
-2. `python3 scripts/seminario.py tablero`, subir los 5 `seminario_*.json` como assets del tablero y actualizar `datasets/seminario_*` (`source.url`, `updated`), borrando los assets anteriores.
+2. `python3 scripts/seminario.py tablero`, subir los 7 `seminario_*.json` (incluye `seminario_sim100` y `seminario_escenario`, la calculadora de $100) como assets del tablero y actualizar `datasets/seminario_*` (`source.url`, `updated`), borrando los assets anteriores.
 3. Mensaje corto: contexto (tendencia, gap, zona cara), estado de cada estrategia con su motivo, y recordatorio del checklist de "Cuándo NO entrar". Nunca crear órdenes en ningún bróker.

@@ -4,7 +4,7 @@
   python3 seminario.py descargar        # velas 1h de SPY (Yahoo, 730 dias) -> datos/SPY_1h*.csv
 Herramienta educativa. No crea ordenes en ningun broker.
 """
-import csv, json, os, sys, urllib.request
+import csv, json, math, os, sys, urllib.request
 from datetime import datetime, timezone, timedelta
 from zoneinfo import ZoneInfo
 
@@ -305,6 +305,77 @@ def cmd_backtest(piso_gap="cierre", quiet=False):
     return stats, ops
 
 
+# ------------------------------------------------------------ calculadora $100
+from statistics import NormalDist as _ND
+_N = _ND().cdf
+IV_SIM, COMISION, HORAS_ANO, MONTO = 0.15, 0.65, 252 * 6.5, 100.0
+
+
+def _bs(S, K, T, tipo, sig=IV_SIM, r=0.04):
+    """Precio teórico (Black-Scholes) de una opción europea."""
+    if T <= 0:
+        return max(S - K, 0) if tipo == "CALL" else max(K - S, 0)
+    d1 = (math.log(S / K) + (r + sig * sig / 2) * T) / (sig * math.sqrt(T))
+    d2 = d1 - sig * math.sqrt(T)
+    c = S * _N(d1) - K * math.exp(-r * T) * _N(d2)
+    return c if tipo == "CALL" else c - S + K * math.exp(-r * T)
+
+
+def _strike_100(S, T, tipo):
+    """Strike más cercano al precio cuya prima entra en $100 (1 contrato)."""
+    K, paso = round(S), (1 if tipo == "CALL" else -1)
+    while _bs(S, K, T, tipo) * 100 > MONTO:
+        K += paso
+    return K
+
+
+def simular_100(o, tipo):
+    """Pone $100 en una señal: opción que vence al cierre del día siguiente vs $100 en acciones."""
+    S0, S1 = o["entrada"], o["cierre"]
+    h, m = map(int, o["hora"].split(":"))
+    T0 = (max(16 - (h + m / 60 + 1), 0) + 6.5) / HORAS_ANO
+    T1 = 6.5 / HORAS_ANO
+    K = _strike_100(S0, T0, tipo)
+    p0, p1 = _bs(S0, K, T0, tipo), _bs(S1, K, T1, tipo)
+    signo = 1 if tipo == "CALL" else -1
+    return {"opcion": 100 * (p1 - p0) - 2 * COMISION, "acciones": MONTO * signo * (S1 / S0 - 1)}
+
+
+def tabla_sim100(ops):
+    out = []
+    for k in NOMBRES:
+        r = [simular_100(o, TIPOS[k]) for o in ops[k]]
+        n = len(r)
+        if not n:
+            continue
+        opc = [x["opcion"] for x in r]
+        mejor = max(opc)
+        out.append({"estrategia": k, "nombre": NOMBRES[k], "tipo": TIPOS[k], "operaciones": n,
+                    "opcion_total": round(sum(opc), 2), "opcion_prom": round(sum(opc) / n, 2),
+                    "opcion_ganadas": sum(1 for x in opc if x > 0), "opcion_mejor": round(mejor, 2),
+                    "opcion_sin_mejor": round(sum(opc) - mejor, 2),
+                    "acciones_total": round(sum(x["acciones"] for x in r), 2),
+                    "acciones_ganadas": sum(1 for x in r if x["acciones"] > 0)})
+    return out
+
+
+def tabla_escenario(precio):
+    """Si entras hoy al último precio con $100: resultado al cierre de mañana según cuánto se mueva SPY."""
+    T0 = 6.5 / HORAS_ANO
+    out = []
+    for tipo in ("CALL", "PUT"):
+        K = _strike_100(precio, T0, tipo)
+        prima = _bs(precio, K, T0, tipo)
+        be = K + prima if tipo == "CALL" else K - prima
+        for mv in (-1.0, -0.5, -0.25, 0.0, 0.25, 0.5, 1.0):
+            S1 = precio * (1 + mv / 100)
+            out.append({"id": f"{tipo}{mv:+.2f}", "tipo": tipo, "mov_pct": mv, "spy": round(S1, 2),
+                        "strike": K, "prima": round(prima * 100, 2), "equilibrio": round(be, 2),
+                        "opcion": round(100 * (_bs(S1, K, 0, tipo) - prima) - 2 * COMISION, 2),
+                        "acciones": round(MONTO * (mv / 100) * (1 if tipo == "CALL" else -1), 2)})
+    return out
+
+
 VENTANA = {1: "10:30 (vela 9:30–10:30)", 2: "desde 11:30 (velas desde 10:30)", 4: "11:30 (vela 10:30–11:30)",
            6: "11:30 o 16:00"}
 
@@ -348,7 +419,8 @@ def cmd_tablero(out):
                   key=lambda x: (x["fecha"], x["hora"]), reverse=True)[:25]
     for i, h in enumerate(hist):
         h["id"] = f"{h['fecha']}-E{h['estrategia']}"
-    for name, data in (("seminario_hoy", hoy_rows), ("seminario_contexto", contexto_rows),
+    extra = (("seminario_sim100", tabla_sim100(ops)), ("seminario_escenario", tabla_escenario(dias[hoy][-1]["c"])))
+    for name, data in extra + (("seminario_hoy", hoy_rows), ("seminario_contexto", contexto_rows),
                        ("seminario_bt", stats), ("seminario_velas", velas), ("seminario_historial", hist)):
         with open(os.path.join(out, f"{name}.json"), "w", encoding="utf-8") as f:
             json.dump(data, f, ensure_ascii=False)

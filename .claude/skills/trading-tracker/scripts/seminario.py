@@ -489,7 +489,19 @@ def cmd_tablero(out):
                   key=lambda x: (x["fecha"], x["hora"]), reverse=True)[:25]
     for i, h in enumerate(hist):
         h["id"] = f"{h['fecha']}-E{h['estrategia']}"
-    extra = (("seminario_sim100", tabla_sim100(ops)), ("seminario_escenario", tabla_escenario(dias[hoy][-1]["c"])))
+    log = json.load(open(LOG_CIERRE)) if os.path.exists(LOG_CIERRE) else []
+    reg = [{"id": f"{e['fecha']}-{e['origen']}-{e['tipo']}", "fecha": e["fecha"], "origen": e["origen"], "tipo": e["tipo"],
+            "entrada": e["entrada"], "strike": e["strike"], "costo": e["costo"], "pnl_si_vende_hoy": e["pnl_si_vende_hoy"],
+            "pnl_final": e.get("pnl_final"), "acciones_100": e["acciones_100"],
+            "estado": "vencida" if e["estado"] == "vencida" else "abierta (vence mañana)"} for e in reversed(log)]
+    venc = [e for e in log if e["estado"] == "vencida"]
+    resumen = [{"vencidas": len(venc), "total_final": round(sum(e["pnl_final"] for e in venc), 2),
+                "ganadas_final": sum(1 for e in venc if e["pnl_final"] > 0),
+                "total_si_vende_mismo_dia": round(sum(e["pnl_si_vende_hoy"] for e in log), 2),
+                "ganadas_mismo_dia": sum(1 for e in log if e["pnl_si_vende_hoy"] > 0), "entradas": len(log),
+                "acciones_total": round(sum(e["acciones_100"] for e in log), 2)}]
+    extra = (("seminario_opciones", reg), ("seminario_opciones_resumen", resumen),
+             ("seminario_sim100", tabla_sim100(ops)), ("seminario_escenario", tabla_escenario(dias[hoy][-1]["c"])))
     for name, data in extra + (("seminario_hoy", hoy_rows), ("seminario_contexto", contexto_rows),
                        ("seminario_bt", stats), ("seminario_velas", velas), ("seminario_historial", hist)):
         with open(os.path.join(out, f"{name}.json"), "w", encoding="utf-8") as f:

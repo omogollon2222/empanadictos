@@ -376,6 +376,76 @@ def tabla_escenario(precio):
     return out
 
 
+# ------------------------------------------------------- evaluación al cierre
+LOG_CIERRE = os.path.join(BASE, "simulacion", "opciones_100.json")
+
+
+def _valor(S, K, tipo, horas):
+    return _bs(S, K, horas / HORAS_ANO, tipo)
+
+
+def cmd_cierre(fecha=None):
+    """Evalúa al cierre, con $100 simulados en opciones de SPY que vencen al cierre del día siguiente:
+    a) las señales de hoy (entrada al cierre de la vela de la señal);
+    b) la entrada hipotética del aviso de las 3:35 (CALL y PUT al cierre de la vela 14:30-15:30);
+    c) cierra a su vencimiento las entradas abiertas de días anteriores."""
+    dias = load_1h()
+    daily = completar_diario(load_1d(), dias)
+    fechas = sorted(f for f in dias if dias[f])
+    hoy = fecha or fechas[-1]
+    v = dias.get(hoy, [])
+    if len(v) < 7:
+        print(f"{hoy}: la sesión aún no tiene las 7 velas cerradas; no se evalúa.")
+        return
+    cierre = v[-1]["c"]
+    log = json.load(open(LOG_CIERRE)) if os.path.exists(LOG_CIERRE) else []
+    # c) vencimientos de entradas de días anteriores
+    for e in log:
+        if e["estado"] == "abierta" and e["fecha"] < hoy:
+            e["cierre_venc"] = round(cierre, 2)
+            e["valor_venc"] = round(100 * _valor(cierre, e["strike"], e["tipo"], 0), 2)
+            e["pnl_final"] = round(e["valor_venc"] - e["costo"] - 2 * COMISION, 2)
+            e["estado"] = "vencida"
+            e["fecha_venc"] = hoy
+    log = [e for e in log if e["fecha"] != hoy]          # re-evaluar hoy sin duplicar
+    nuevas = []
+    ev = evaluar_dia(daily, dias, hoy)
+    for k, r in (ev or {}).get("res", {}).items():
+        if r.get("senal") and r["vela"] < len(v):
+            j = r["vela"]
+            nuevas.append(("señal E%d %s" % (k, NOMBRES[k]), TIPOS[k], v[j]["c"], v[j]["t"], j))
+    j35 = next((i for i, x in enumerate(v) if x["t"] == "14:30"), None)
+    if j35 is not None:
+        for tipo in ("CALL", "PUT"):
+            nuevas.append(("hipotética 3:35 PM", tipo, v[j35]["c"], "14:30", j35))
+    for origen, tipo, S0, hora, j in nuevas:
+        h, m = map(int, hora.split(":"))
+        horas_hoy = max(16 - (h + m / 60 + 1), 0)
+        K = _strike_100(S0, (horas_hoy + 6.5) / HORAS_ANO, tipo)
+        costo = 100 * _valor(S0, K, tipo, horas_hoy + 6.5)
+        valor_hoy = 100 * _valor(cierre, K, tipo, 6.5)
+        signo = 1 if tipo == "CALL" else -1
+        log.append({"fecha": hoy, "origen": origen, "tipo": tipo, "vela": hora, "entrada": round(S0, 2),
+                    "strike": K, "costo": round(costo, 2), "cierre_hoy": round(cierre, 2),
+                    "valor_cierre": round(valor_hoy, 2), "pnl_si_vende_hoy": round(valor_hoy - costo - 2 * COMISION, 2),
+                    "acciones_100": round(100 * signo * (cierre / S0 - 1), 2),
+                    "equilibrio": round(K + costo / 100 if tipo == "CALL" else K - costo / 100, 2),
+                    "estado": "abierta"})
+    log.sort(key=lambda e: (e["fecha"], e["origen"], e["tipo"]))
+    os.makedirs(os.path.dirname(LOG_CIERRE), exist_ok=True)
+    json.dump(log, open(LOG_CIERRE, "w"), ensure_ascii=False, indent=1)
+    print(f"Cierre {hoy}: SPY {cierre:.2f}")
+    for e in log:
+        if e["fecha"] == hoy:
+            print(f"  HOY {e['origen']} {e['tipo']} entrada {e['entrada']} ({e['vela']}) strike {e['strike']} costo ${e['costo']} "
+                  f"-> valor al cierre ${e['valor_cierre']} | si vende hoy {e['pnl_si_vende_hoy']:+} | acciones {e['acciones_100']:+} | equilibrio {e['equilibrio']}")
+        elif e.get("fecha_venc") == hoy:
+            print(f"  VENCE {e['fecha']} {e['origen']} {e['tipo']} strike {e['strike']} costo ${e['costo']} -> valor ${e['valor_venc']} | resultado final {e['pnl_final']:+}")
+    cerr = [e for e in log if e["estado"] == "vencida"]
+    if cerr:
+        print(f"  Acumulado de entradas vencidas: {len(cerr)} | total {sum(e['pnl_final'] for e in cerr):+.2f} | ganadas {sum(1 for e in cerr if e['pnl_final'] > 0)}")
+
+
 VENTANA = {1: "10:30 (vela 9:30–10:30)", 2: "desde 11:30 (velas desde 10:30)", 4: "11:30 (vela 10:30–11:30)",
            6: "11:30 o 16:00"}
 
@@ -432,5 +502,7 @@ if __name__ == "__main__":
         cmd_descargar()
     elif sys.argv[1] == "backtest":
         cmd_backtest(sys.argv[2] if len(sys.argv) > 2 else "cierre")
+    elif sys.argv[1] == "cierre":
+        cmd_cierre(sys.argv[2] if len(sys.argv) > 2 else None)
     elif sys.argv[1] == "tablero":
         cmd_tablero(sys.argv[2] if len(sys.argv) > 2 else os.path.join(BASE, "data", "tablero"))

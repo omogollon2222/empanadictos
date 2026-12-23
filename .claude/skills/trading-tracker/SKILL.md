@@ -105,3 +105,6 @@ Aviso de 10:35 y 11:35 (hora de Nueva York, lunes a viernes):
 1. Refrescar datos (push de `datos/solicitud.txt`, esperar el commit "Datos de mercado", `git pull`) y comprobar que `datos/SPY_1h.csv` tenga velas de HOY.
 2. `python3 scripts/seminario.py tablero`, subir los 7 `seminario_*.json` (incluye `seminario_sim100` y `seminario_escenario`, la calculadora de $100) como assets del tablero y actualizar `datasets/seminario_*` (`source.url`, `updated`), borrando los assets anteriores.
 3. Mensaje corto: contexto (tendencia, gap, zona cara), estado de cada estrategia con su motivo, y recordatorio del checklist de "Cuándo NO entrar". Nunca crear órdenes en ningún bróker.
+
+Evaluación simulada al cierre (análisis de las 4:05 PM): `python3 scripts/seminario.py cierre`.
+Con $100 simulados en una opción de SPY que vence al cierre del día siguiente (prima estimada con Black-Scholes), evalúa las señales de hoy y la entrada hipotética del aviso de las 3:35 (CALL y PUT al cierre de la vela 14:30–15:30): cuánto valdría al cierre y cuánto ganarías o perderías si la vendes hoy. También cierra a su vencimiento las entradas del día anterior. El registro queda en `simulacion/opciones_100.json`: haz commit y push después de correrlo.

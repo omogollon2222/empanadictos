@@ -83,6 +83,17 @@ def load_1d():
                  "c": float(r["Close"])} for r in csv.DictReader(f)]
 
 
+def completar_diario(daily, dias):
+    """Agrega al diario las sesiones completas que faltan, armadas con sus velas de 1 hora."""
+    hay = {x["d"] for x in daily}
+    for f, v in dias.items():
+        if f not in hay and len(v) >= 7:
+            daily.append({"d": f, "o": v[0]["o"], "h": max(x["h"] for x in v), "l": min(x["l"] for x in v),
+                          "c": v[-1]["c"]})
+    daily.sort(key=lambda x: x["d"])
+    return daily
+
+
 def sma(vals, n):
     return sum(vals[-n:]) / n if len(vals) >= n else None
 
@@ -259,7 +270,8 @@ TIPOS = {1: "PUT", 2: "PUT", 4: "CALL", 6: "CALL"}
 
 
 def cmd_backtest(piso_gap="cierre", quiet=False):
-    daily, dias = load_1d(), load_1h()
+    dias = load_1h()
+    daily = completar_diario(load_1d(), dias)
     fechas = [f for f in sorted(dias) if len(dias[f]) >= 7]   # dias completos
     ops = {k: [] for k in NOMBRES}
     base = {k: [] for k in NOMBRES}
@@ -299,7 +311,8 @@ VENTANA = {1: "10:30 (vela 9:30–10:30)", 2: "desde 11:30 (velas desde 10:30)",
 
 def cmd_tablero(out):
     os.makedirs(out, exist_ok=True)
-    daily, dias = load_1d(), load_1h()
+    dias = load_1h()
+    daily = completar_diario(load_1d(), dias)
     stats, ops = cmd_backtest(quiet=True)
     fechas = sorted(dias)
     hoy = fechas[-1]

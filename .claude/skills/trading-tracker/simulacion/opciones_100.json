@@ -221,7 +221,11 @@
   "pnl_si_vende_hoy": 0.88,
   "acciones_100": 0.06,
   "equilibrio": 735.86,
-  "estado": "abierta"
+  "estado": "vencida",
+  "cierre_venc": 723.14,
+  "valor_venc": 0,
+  "pnl_final": -87.54,
+  "fecha_venc": "2026-12-31"
  },
  {
   "fecha": "2026-12-30",
@@ -236,7 +240,11 @@
   "pnl_si_vende_hoy": -18.62,
   "acciones_100": -0.06,
   "equilibrio": 723.05,
-  "estado": "abierta"
+  "estado": "vencida",
+  "cierre_venc": 723.14,
+  "valor_venc": 86.0,
+  "pnl_final": -10.78,
+  "fecha_venc": "2026-12-31"
  },
  {
   "fecha": "2026-12-30",
@@ -251,6 +259,40 @@
   "pnl_si_vende_hoy": 64.57,
   "acciones_100": 0.77,
   "equilibrio": 726.06,
+  "estado": "vencida",
+  "cierre_venc": 723.14,
+  "valor_venc": 386.0,
+  "pnl_final": 290.38,
+  "fecha_venc": "2026-12-31"
+ },
+ {
+  "fecha": "2026-12-31",
+  "origen": "hipotética 3:35 PM",
+  "tipo": "CALL",
+  "vela": "14:30",
+  "entrada": 723.46,
+  "strike": 729,
+  "costo": 91.69,
+  "cierre_hoy": 723.14,
+  "valor_cierre": 77.17,
+  "pnl_si_vende_hoy": -15.81,
+  "acciones_100": -0.04,
+  "equilibrio": 729.92,
+  "estado": "abierta"
+ },
+ {
+  "fecha": "2026-12-31",
+  "origen": "hipotética 3:35 PM",
+  "tipo": "PUT",
+  "vela": "14:30",
+  "entrada": 723.46,
+  "strike": 718,
+  "costo": 86.48,
+  "cierre_hoy": 723.14,
+  "valor_cierre": 86.0,
+  "pnl_si_vende_hoy": -1.78,
+  "acciones_100": 0.04,
+  "equilibrio": 717.14,
   "estado": "abierta"
  }
 ]
